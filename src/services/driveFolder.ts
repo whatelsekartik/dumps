@@ -17,37 +17,47 @@ export interface GalleryPhoto {
 }
 
 /**
- * Verified photo file IDs inside Google Drive folder:
+ * Photo file IDs inside Google Drive folder (manually synced 2026-12-04):
  * https://drive.google.com/drive/folders/1GHJk-KpZjyaSd5uhtyaid9S0ntYfFc8s?usp=drive_link
- * (Filtered strictly to image files; non-image .mp4 video entries excluded.)
+ * 34 images in folder order; the 13 .mp4/.mov video entries are excluded.
+ * The live scrape (fetchLiveDriveFolderPhotos) still tries to keep this fresh,
+ * but this seed is the source of truth when the CORS relays are unreachable.
  */
 const VERIFIED_DRIVE_IMAGE_IDS: readonly string[] = [
-  '1WKdfyXDhL6UQd5vUH7Wf7BUcTI4izzRu',
-  '1HmyQDNxVGgMmWDa-nFcBmwWZLapF6T7y',
-  '1gVI355Qx6Kr5qG8wglr2U7DQOfw9hIHS',
-  '1m71DQDWAHkGSwOQAUwJdEdP7DXTffxOq',
-  '1kEQh3RFkKo29PK8VPw_IP112eXPqkOCt',
-  '1e78By1YMEepWEjcfnZs1Sm0fF7yUYntx',
-  '15wdtq6yeQegsf8TlVK6m2rEm6f-mFckN',
-  '1W-tcILlopfqIsmMx6IvzV9bRjuUT3RLf',
-  '1j7vacn2f4FQ_sZy-Al0cXP4nPXpTa7gS',
-  '1MtxA645Fk5JC5tDkbptaoyatjPmjqPHq',
-  '1PvniYcz8VVLkaGG14O0ftosVfplSj7DL',
-  '1KCAcop2yNjio3FmilkSbcoh3AItoasfE',
-  '1LzpIH17Wns122rR8-GKXF05Yw4mZsoha',
-  '1QGZ4JRMZwLzMv8pX9Sk-4tTeixnvtRpa',
-  '14OjhGs2upVSFRc0Gvxy2J6I9bHnMF899',
-  '1p6shL4wqukN-bldpjvLp4v2UfBA7SYgc',
-  '11p_ovU41gEffWEga97sOenYK_T7LhZc7',
-  '1IsRlayxEdVeDI78uYXlpZsHd3-VXsjQ0',
-  '1UH_iJEAALW_E4DdcS8-t5pBWBMxWUk46',
-  '1vAQ-JJpY8fnuGmppkzhCi_NQs7_pm6dU',
-  '1Sy8nloRl9b3iZHCHB-M_CLxO-Qqfwrw3',
-  '1j7hUshd6FxNi5kmy6cTJM-1qz-FFwa-z',
-  '1IXsCiDUz02C0ZpAqpPKogqUOVLkF1ra8',
-  '1TzRfXiCWwdeejPjmYQ1k677QI-XEU0MI',
-  '1Uswo5jq2fVqiL8fOJ9Ki-84WdTVzEr2A',
-  '1hMswTCWq1dJ3I4dtj20cn8hLBhNiA-Dt'
+  '1gVI355Qx6Kr5qG8wglr2U7DQOfw9hIHS', // 20261030_165030.jpg,
+  '1m71DQDWAHkGSwOQAUwJdEdP7DXTffxOq', // 20261030_173239.jpg,
+  '1kEQh3RFkKo29PK8VPw_IP112eXPqkOCt', // 20261102_165652.jpg,
+  '1e78By1YMEepWEjcfnZs1Sm0fF7yUYntx', // 20261102_165720.jpg,
+  '15wdtq6yeQegsf8TlVK6m2rEm6f-mFckN', // 20261102_165721.jpg,
+  '1W-tcILlopfqIsmMx6IvzV9bRjuUT3RLf', // 20261104_111358.jpg,
+  '1j7vacn2f4FQ_sZy-Al0cXP4nPXpTa7gS', // 20261104_111406.jpg,
+  '1MtxA645Fk5JC5tDkbptaoyatjPmjqPHq', // 20261104_111508.jpg,
+  '1PvniYcz8VVLkaGG14O0ftosVfplSj7DL', // 20261104_111511.jpg,
+  '1KCAcop2yNjio3FmilkSbcoh3AItoasfE', // 20261104_125544.jpg,
+  '1LzpIH17Wns122rR8-GKXF05Yw4mZsoha', // 20261126_123927.jpg,
+  '1QGZ4JRMZwLzMv8pX9Sk-4tTeixnvtRpa', // 20261126_195139.jpg,
+  '14OjhGs2upVSFRc0Gvxy2J6I9bHnMF899', // 20261126_195146.jpg,
+  '1p6shL4wqukN-bldpjvLp4v2UfBA7SYgc', // IMG-20261031-WA0021.jpg,
+  '11p_ovU41gEffWEga97sOenYK_T7LhZc7', // IMG-20261101-WA0054.jpg,
+  '1IsRlayxEdVeDI78uYXlpZsHd3-VXsjQ0', // IMG-20261102-WA0017.jpg,
+  '1UH_iJEAALW_E4DdcS8-t5pBWBMxWUk46', // IMG-20261106-WA0000.jpg,
+  '1vAQ-JJpY8fnuGmppkzhCi_NQs7_pm6dU', // IMG-20261203-WA0021.jpg,
+  '1Sy8nloRl9b3iZHCHB-M_CLxO-Qqfwrw3', // IMG-20261203-WA0022.jpg,
+  '1j7hUshd6FxNi5kmy6cTJM-1qz-FFwa-z', // IMG-20261203-WA0024.jpg,
+  '1xDPYPksOBNKTD_2VdjmVE4jjIr9I7zOF', // IMG_1384.jpeg,
+  '1748rkYjBWfcZMUxreX23DgWBgerLcyT1', // IMG_1385.jpeg,
+  '1q-md-IYzJsA993xDoazsCGReyMyGZymc', // IMG_1389.jpeg,
+  '1EX0Mf9jEffNejiQrXNEjLlZ9sMnf0jHD', // IMG_1390.jpeg,
+  '1RFn-zvPnFh0pfVrmXy6NMEO1XJXmgZzc', // IMG_1391.jpeg,
+  '1nE0eBJsRK15r-0643SWgdNs6_0IE0xOa', // IMG_1392.jpeg,
+  '1l8Lb_o-d_nonGVZO64C6Is9SFjAVQAJP', // IMG_1393.jpeg,
+  '1qRPuyN3SDNPLzcqKrP2wU-QLxanOKGZV', // IMG_1394.jpeg,
+  '1a-c3Sottkjng_1FZ2TVW1N9kb0_XLcmb', // IMG_1670.jpeg,
+  '1rOdai8iQ8l71BLnp6t3t7IUSpVPl1gYJ', // IMG_20261201_203733.jpg,
+  '1IXsCiDUz02C0ZpAqpPKogqUOVLkF1ra8', // Screenshot_20261105_173427_Gallery.jpg,
+  '1TzRfXiCWwdeejPjmYQ1k677QI-XEU0MI', // Snapchat-1932015769.jpg,
+  '1Uswo5jq2fVqiL8fOJ9Ki-84WdTVzEr2A', // Snapchat-2098953106.jpg,
+  '1hMswTCWq1dJ3I4dtj20cn8hLBhNiA-Dt' // Snapchat-624431347.jpg
 ];
 
 const VIDEO_OR_NON_IMAGE_EXT = /\.(mp4|mov|m4v|webm|avi|mkv|3gp|pdf|zip|txt|doc|docx|xls|xlsx|mp3|wav|m4a)$/i;
