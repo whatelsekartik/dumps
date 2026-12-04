@@ -1,5 +1,5 @@
 import { LayoutGrid, Moon, RotateCcw, Sun } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CircularGallery, type CircularGalleryHandle } from './Component';
 import { CurvedArcIcon, FlatStripIcon, GoogleDriveEmblem } from './components/Icons';
 import { MinimalGrid } from './components/MinimalGrid';
@@ -22,25 +22,84 @@ export default function App() {
   const [arcBend, setArcBend] = useState(3.4);
   const [darkMode, setDarkMode] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const photosRef = useRef(photos);
+  const refreshingRef = useRef(false);
+  const refreshTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    photosRef.current = photos;
+  }, [photos]);
 
   // Sync dark class on root
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
 
-  // Silently check the referenced public Google Drive folder for newly added/removed photos
+  // Re-check the public Drive folder; replaces the photo list when files were added/removed.
+  const syncWithDrive = useCallback(async (): Promise<boolean> => {
+    const currentIds = photosRef.current.map(p => p.id);
+    const updated = await fetchLiveDriveFolderPhotos(currentIds);
+    if (updated && updated.length > 0) {
+      setPhotos(updated);
+      return true;
+    }
+    return false;
+  }, []);
+
+  // Silent check on first load
   useEffect(() => {
-    let cancelled = false;
-    const currentIds = INITIAL_DRIVE_PHOTOS.map(p => p.id);
+    void syncWithDrive();
+  }, [syncWithDrive]);
 
-    fetchLiveDriveFolderPhotos(currentIds).then(updated => {
-      if (!cancelled && updated && updated.length > 0) {
-        setPhotos(updated);
-      }
+  // Refresh button: pull the latest folder contents, then glide back to the first frame
+  const handleRefresh = useCallback(async () => {
+    if (refreshingRef.current) return;
+    refreshingRef.current = true;
+    setIsRefreshing(true);
+    const startedAt = performance.now();
+
+    try {
+      await syncWithDrive();
+    } catch {
+      // Offline / relays unreachable: silently keep the current photos
+    }
+
+    galleryRef.current?.reset();
+
+    // Keep the spin visible long enough to read as feedback
+    const remaining = Math.max(0, 650 - (performance.now() - startedAt));
+    refreshTimerRef.current = window.setTimeout(() => {
+      refreshingRef.current = false;
+      setIsRefreshing(false);
+    }, remaining);
+  }, [syncWithDrive]);
+
+  // Evict photos whose every URL failed (deleted/private files) so no blank card lingers
+  const handlePhotoError = useCallback((imageUrl: string) => {
+    setPhotos(prev => {
+      const next = prev.filter(p => p.image !== imageUrl);
+      return next.length === prev.length ? prev : next;
     });
+  }, []);
 
+  // Keep indices valid when the photo list shrinks (eviction / sync)
+  useEffect(() => {
+    setActiveIndex(i => Math.min(i, Math.max(0, photos.length - 1)));
+    setLightboxIndex(i => {
+      if (i === null) return null;
+      if (photos.length === 0) return null;
+      return Math.min(i, photos.length - 1);
+    });
+  }, [photos.length]);
+
+  // Clear any pending refresh-spinner timer on unmount
+  useEffect(() => {
     return () => {
-      cancelled = true;
+      if (refreshTimerRef.current !== null) {
+        window.clearTimeout(refreshTimerRef.current);
+      }
     };
   }, []);
 
@@ -52,13 +111,15 @@ export default function App() {
         galleryRef.current?.next();
       } else if (e.key === 'ArrowLeft') {
         galleryRef.current?.prev();
-      } else if (e.key === 'Home' || e.key === 'r' || e.key === 'R') {
+      } else if (e.key === 'Home') {
         galleryRef.current?.reset();
+      } else if (e.key === 'r' || e.key === 'R') {
+        void handleRefresh();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lightboxIndex]);
+  }, [lightboxIndex, handleRefresh]);
 
   const galleryItems = useMemo(
     () =>
@@ -117,6 +178,7 @@ export default function App() {
             activeIndex={activeIndex}
             darkMode={darkMode}
             onOpenLightbox={idx => setLightboxIndex(idx)}
+            onPhotoError={photo => handlePhotoError(photo.image)}
             onSelectPhoto={idx => {
               setActiveIndex(idx);
               setViewMode('curved');
@@ -136,6 +198,7 @@ export default function App() {
               darkMode={darkMode}
               onActiveIndexChange={setActiveIndex}
               onItemOpen={idx => setLightboxIndex(idx)}
+              onItemError={(_idx, item) => handlePhotoError(item.image)}
             />
           </div>
         )}
@@ -243,17 +306,16 @@ export default function App() {
 
           <div className="w-px h-4 bg-current opacity-12 mx-1" />
 
-          {/* Smooth Reset Scroll */}
-          {viewMode !== 'grid' && (
-            <button
-              type="button"
-              aria-label="Reset gallery position"
-              onClick={() => galleryRef.current?.reset()}
-              className="w-8.5 h-8.5 rounded-full flex items-center justify-center opacity-60 hover:opacity-100 transition-all active:scale-90"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-          )}
+          {/* Refresh: re-check the Drive folder for added/removed photos, then reset scroll */}
+          <button
+            type="button"
+            aria-label="Refresh photos from Google Drive"
+            disabled={isRefreshing}
+            onClick={() => void handleRefresh()}
+            className="w-8.5 h-8.5 rounded-full flex items-center justify-center opacity-60 hover:opacity-100 transition-all active:scale-90 disabled:opacity-100"
+          >
+            <RotateCcw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+          </button>
 
           {/* Daylight / Darkroom Atmosphere Toggle */}
           <button

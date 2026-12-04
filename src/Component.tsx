@@ -483,6 +483,7 @@ interface AppConfig {
   darkMode?: boolean;
   onActiveIndexChange?: (index: number) => void;
   onItemOpen?: (index: number, item: CircularGalleryItem) => void;
+  onItemError?: (index: number, item: CircularGalleryItem) => void;
 }
 
 class AppCore {
@@ -515,6 +516,7 @@ class AppCore {
 
   onActiveIndexChange?: (index: number) => void;
   onItemOpen?: (index: number, item: CircularGalleryItem) => void;
+  onItemError?: (index: number, item: CircularGalleryItem) => void;
 
   boundOnResize!: () => void;
   boundOnWheel!: (e: WheelEvent) => void;
@@ -540,7 +542,8 @@ class AppCore {
       scrollEase = 0.05,
       darkMode = false,
       onActiveIndexChange,
-      onItemOpen
+      onItemOpen,
+      onItemError
     }: AppConfig
   ) {
     this.container = container;
@@ -548,6 +551,7 @@ class AppCore {
     this.scroll = { ease: scrollEase, current: 0, target: 0, last: 0 };
     this.onActiveIndexChange = onActiveIndexChange;
     this.onItemOpen = onItemOpen;
+    this.onItemError = onItemError;
     this.onCheckDebounce = debounce(this.onCheck.bind(this), 180);
     this.raycast = new Raycast();
 
@@ -603,12 +607,25 @@ class AppCore {
     }
   }
 
-  loadTextureWithFallbacks(entry: SharedTextureEntry, candidates: string[]) {
+  loadTextureWithFallbacks(
+    entry: SharedTextureEntry,
+    candidates: string[],
+    originalIndex: number
+  ) {
     const valid = candidates.filter(Boolean);
     let attempt = 0;
 
     const tryNext = () => {
-      if (this.disposed || attempt >= valid.length) return;
+      if (this.disposed) return;
+      if (attempt >= valid.length) {
+        // Every URL failed (file deleted or made private): report the dead item so
+        // the app can evict its card instead of shimmering forever. While fully
+        // offline, keep the placeholder — evicting everything would empty the gallery.
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        const item = this.baseItems[originalIndex];
+        if (item) this.onItemError?.(originalIndex, item);
+        return;
+      }
       const src = valid[attempt];
       attempt += 1;
 
@@ -672,12 +689,12 @@ class AppCore {
       const entry = this.textureEntries[origIdx];
       const candidates = [item.image, ...(item.fallbacks ?? [])];
       if (rank < 8) {
-        this.loadTextureWithFallbacks(entry, candidates);
+        this.loadTextureWithFallbacks(entry, candidates, origIdx);
       } else {
         const delay = Math.min(80 + (rank - 8) * 35, 900);
         const timer = window.setTimeout(() => {
           if (!this.disposed) {
-            this.loadTextureWithFallbacks(entry, candidates);
+            this.loadTextureWithFallbacks(entry, candidates, origIdx);
           }
         }, delay);
         this.loadTimers.push(timer);
@@ -979,6 +996,8 @@ export interface CircularGalleryProps {
   onActiveIndexChange?: (index: number) => void;
   /** Callback fired when centered item is clicked */
   onItemOpen?: (index: number, item: CircularGalleryItem) => void;
+  /** Callback fired when every image URL for an item fails (e.g. file deleted from Drive) */
+  onItemError?: (index: number, item: CircularGalleryItem) => void;
   /** Additional container classes */
   className?: string;
 }
@@ -1000,14 +1019,15 @@ export const CircularGallery = forwardRef<CircularGalleryHandle, CircularGallery
       darkMode = false,
       onActiveIndexChange,
       onItemOpen,
+      onItemError,
       className = ''
     },
     ref
   ) {
     const containerRef = useRef<HTMLDivElement>(null);
     const appRef = useRef<AppCore | null>(null);
-    const callbacksRef = useRef({ onActiveIndexChange, onItemOpen });
-    callbacksRef.current = { onActiveIndexChange, onItemOpen };
+    const callbacksRef = useRef({ onActiveIndexChange, onItemOpen, onItemError });
+    callbacksRef.current = { onActiveIndexChange, onItemOpen, onItemError };
 
     useImperativeHandle(ref, () => ({
       reset: () => appRef.current?.resetScroll(),
@@ -1030,7 +1050,8 @@ export const CircularGallery = forwardRef<CircularGalleryHandle, CircularGallery
         scrollEase,
         darkMode,
         onActiveIndexChange: idx => callbacksRef.current.onActiveIndexChange?.(idx),
-        onItemOpen: (idx, item) => callbacksRef.current.onItemOpen?.(idx, item)
+        onItemOpen: (idx, item) => callbacksRef.current.onItemOpen?.(idx, item),
+        onItemError: (idx, item) => callbacksRef.current.onItemError?.(idx, item)
       });
       appRef.current = app;
       return () => {

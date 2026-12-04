@@ -7,6 +7,7 @@ interface MinimalGridProps {
   onSelectPhoto: (index: number) => void;
   onOpenLightbox: (index: number) => void;
   darkMode: boolean;
+  onPhotoError?: (photo: GalleryPhoto) => void;
 }
 
 function GridPhotoTile({
@@ -14,12 +15,14 @@ function GridPhotoTile({
   isActive,
   onClick,
   onDoubleClick,
+  onDead,
   darkMode
 }: {
   photo: GalleryPhoto;
   isActive: boolean;
   onClick: () => void;
   onDoubleClick: () => void;
+  onDead?: () => void;
   darkMode: boolean;
 }) {
   const candidates = [photo.thumbnail, photo.image, ...photo.fallbacks].filter(Boolean);
@@ -51,6 +54,9 @@ function GridPhotoTile({
         onError={() => {
           if (srcIndex < candidates.length - 1) {
             setSrcIndex(i => i + 1);
+          } else if (navigator.onLine !== false) {
+            // Every source failed: let the app evict this dead tile
+            onDead?.();
           }
         }}
         className={`w-full h-full object-cover transition-all duration-500 group-hover:scale-105 ${
@@ -66,6 +72,7 @@ export function MinimalGrid({
   activeIndex,
   onSelectPhoto,
   onOpenLightbox,
+  onPhotoError,
   darkMode
 }: MinimalGridProps) {
   return (
@@ -79,6 +86,7 @@ export function MinimalGrid({
             darkMode={darkMode}
             onClick={() => onOpenLightbox(idx)}
             onDoubleClick={() => onSelectPhoto(idx)}
+            onDead={() => onPhotoError?.(photo)}
           />
         ))}
       </div>
